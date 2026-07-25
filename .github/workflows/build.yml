@@ -28,10 +28,11 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          NEXT_PUBLIC_APP_ENV: test
+          NEXT_PUBLIC_APP_ENV: development
           NEXT_PUBLIC_API_BASE_URL: http://localhost:3001
           NEXT_PUBLIC_STELLAR_NETWORK: testnet
           NEXT_PUBLIC_STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
+          AUTH_SECRET: ci-placeholder-secret
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
