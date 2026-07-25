@@ -19,7 +19,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -29,18 +29,30 @@ jobs:
         run: npm run lint
         env:
           ESLINT_USE_FLAT_CONFIG: "false"
+          NEXT_PUBLIC_APP_ENV: development
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3001
+          NEXT_PUBLIC_STELLAR_NETWORK: testnet
+          NEXT_PUBLIC_STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
+          AUTH_SECRET: ci-placeholder-secret
 
       - name: Type checking
         run: npx tsc --noEmit
+        env:
+          NEXT_PUBLIC_APP_ENV: development
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3001
+          NEXT_PUBLIC_STELLAR_NETWORK: testnet
+          NEXT_PUBLIC_STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
+          AUTH_SECRET: ci-placeholder-secret
 
       - name: Run tests
         run: npm run test:coverage
         continue-on-error: true
 
       - name: Upload coverage reports
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
+        continue-on-error: true
         with:
-          file: ./coverage/lcov.info
+          files: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
         if: always()

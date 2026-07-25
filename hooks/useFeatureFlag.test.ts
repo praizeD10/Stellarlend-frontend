@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 
 describe("useFeatureFlag", () => {
   beforeEach(() => {
@@ -120,5 +120,47 @@ describe("useFeatureFlag", () => {
     await waitFor(() => {
       expect(result.current).toBe(false);
     });
+  });
+
+  it("retries after a failed fetch once the TTL expires", async () => {
+    vi.useFakeTimers();
+
+    // First call fails
+    vi.mocked(global.fetch).mockRejectedValueOnce(new Error("Network error"));
+    // Second call succeeds
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ retryFlag: true }),
+    } as Response);
+
+    const { useFeatureFlag } = await import("./useFeatureFlag");
+    const { result, rerender } = renderHook(() => useFeatureFlag("retryFlag"));
+
+    // Wait for the failed fetch to settle
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(result.current).toBe(false);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    // Advance past the 30 s TTL
+    await act(async () => {
+      vi.advanceTimersByTime(31_000);
+    });
+
+    // Re-mount (simulates a new component mounting after TTL)
+    rerender();
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    await waitFor(() => {
+      expect(result.current).toBe(true);
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    vi.useRealTimers();
   });
 });

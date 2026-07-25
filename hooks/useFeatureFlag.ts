@@ -2,16 +2,25 @@
 
 import { useState, useEffect } from "react";
 
+const FAILURE_TTL_MS = 30_000; // retry after 30 s on failure
+
 const cache = new Map<string, Record<string, boolean>>();
 let fetchPromise: Promise<void> | null = null;
+let failedAt: number | null = null;
+
+function isCacheValid() {
+  if (!cache.has("__all__")) return false;
+  if (failedAt !== null) return Date.now() - failedAt < FAILURE_TTL_MS;
+  return true;
+}
 
 export function useFeatureFlag(name: string, defaultValue = false): boolean {
   const [flags, setFlags] = useState<Record<string, boolean>>(() => {
-    return cache.get("__all__") ?? {};
+    return isCacheValid() ? (cache.get("__all__") ?? {}) : {};
   });
 
   useEffect(() => {
-    if (cache.has("__all__")) return;
+    if (isCacheValid()) return;
 
     if (!fetchPromise) {
       fetchPromise = fetch("/api/feature-flags")
@@ -20,10 +29,15 @@ export function useFeatureFlag(name: string, defaultValue = false): boolean {
           return res.json() as Promise<Record<string, boolean>>;
         })
         .then((data) => {
+          failedAt = null;
           cache.set("__all__", data);
         })
         .catch(() => {
-          cache.set("__all__", {});
+          failedAt = Date.now();
+          cache.delete("__all__");
+        })
+        .finally(() => {
+          fetchPromise = null;
         });
     }
 
