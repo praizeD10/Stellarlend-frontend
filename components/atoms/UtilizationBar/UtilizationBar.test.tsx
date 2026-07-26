@@ -1,69 +1,59 @@
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { UtilizationBar } from "./UtilizationBar";
+
+const makeResponse = (markets: object[]) =>
+  Promise.resolve({
+    ok: true,
+    json: async () => ({ markets, timestamp: "2026-01-01T00:00:00Z", source: "test" }),
+  } as Response);
 
 describe("UtilizationBar", () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
+    vi.resetModules();
+    vi.stubGlobal("fetch", vi.fn());
   });
 
   afterEach(() => {
-    jest.resetAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("shows loading state initially", () => {
-    (global.fetch as jest.Mock).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(global.fetch).mockImplementation(() => new Promise<Response>(() => {}));
     render(<UtilizationBar asset="XLM" />);
     expect(screen.getByTestId("utilization-loading-XLM")).toBeInTheDocument();
   });
 
-  it("renders utilization bar with clamped values when 0", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [{ asset: "XLM", utilization: 0 }],
-    });
-
+  it("renders 0.0% when utilization is 0", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(
+      makeResponse([{ asset: "XLM", utilization: 0 }]) as unknown as Response
+    );
     render(<UtilizationBar asset="XLM" />);
-
-    await waitFor(() => {
-      expect(screen.getByText("0.0%")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText("0.0%")).toBeInTheDocument());
   });
 
-  it("renders utilization bar with clamped values when > 100", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [{ asset: "XLM", utilization: 150 }],
-    });
-
+  it("clamps utilization above 1 to 100%", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(
+      makeResponse([{ asset: "XLM", utilization: 1.5 }]) as unknown as Response
+    );
     render(<UtilizationBar asset="XLM" />);
-
-    await waitFor(() => {
-      expect(screen.getByText("100.0%")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText("100.0%")).toBeInTheDocument());
   });
 
-  it("renders utilization bar correctly for valid percentage", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [{ asset: "XLM", utilization: 45.6 }],
-    });
-
+  it("renders correct percentage for a mid-range value", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(
+      makeResponse([{ asset: "XLM", utilization: 0.456 }]) as unknown as Response
+    );
     render(<UtilizationBar asset="XLM" />);
-
-    await waitFor(() => {
-      expect(screen.getByText("45.6%")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText("45.6%")).toBeInTheDocument());
   });
 
-  it("degrades gracefully when market entry is missing", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [],
-    });
-
+  it("shows N/A when the asset is missing from the response", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(
+      makeResponse([]) as unknown as Response
+    );
     render(<UtilizationBar asset="XLM" />);
-
     await waitFor(() => {
       expect(screen.getByTestId("utilization-missing-XLM")).toBeInTheDocument();
       expect(screen.getByText("N/A")).toBeInTheDocument();
